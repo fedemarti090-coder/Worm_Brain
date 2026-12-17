@@ -1,0 +1,18 @@
+Sensoriali trovati: 61
+  sensor [2] = ADEL
+  sensor [3] = ADER
+  sensor [4] = ADFL
+  sensor [5] = ADFR
+  sensor [6] = ADLL
+  sensor [7] = ADLR
+  sensor [8] = AFDL
+  sensor [9] = AFDR
+  sensor [23] = ALML
+  sensor [24] = ALMR
+
+Effettori totali: 121
+  - VENTRAL_MUSCLE: 47
+  - DORSAL_MUSCLE: 48
+  - OTHER_APPARATUS: 3
+  - OTHER: 23
+Sensoriali: 61

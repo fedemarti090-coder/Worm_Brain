@@ -1,7 +1,7 @@
 #ifndef WORM_BRAIN_LOAD_DATA_HPP
 #define WORM_BRAIN_LOAD_DATA_HPP
 
-#include "Primitive.hpp"
+#include "primitive.hpp"
 
 #include <cctype>
 #include <fstream>
@@ -19,7 +19,8 @@ private:
 
     static std::string trimAndUpper(std::string s)
     {
-        while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || std::isspace(static_cast<unsigned char>(s.back()))))
+        while (!s.empty() && (s.back() == '\r' || s.back() == '\n' ||
+                              std::isspace(static_cast<unsigned char>(s.back()))))
         {
             s.pop_back();
         }
@@ -48,10 +49,28 @@ private:
         return fields;
     }
 
+    static std::string classifyEffectorGroup(const std::string &id)
+    {
+        if (id.find("DBWM") == 0 || id.find("DWBM") == 0)
+        {
+            return "DORSAL_MUSCLE";
+        }
+        if (id.find("VBWM") == 0 || id.find("VWBM") == 0)
+        {
+            return "VENTRAL_MUSCLE";
+        }
+        if (id == "ANAL" || id.find("M") == 0 || id.find("MC") == 0 || id.find("G") == 0)
+        {
+            return "OTHER_APPARATUS";
+        }
+        return "OTHER";
+    }
+
 public:
     LoadData() = default;
 
-    LoadData(std::string posPath, std::string synPath) : neuronPosPath(std::move(posPath)), sinapsiListPath(std::move(synPath)) {}
+    LoadData(std::string posPath, std::string synPath)
+        : neuronPosPath(std::move(posPath)), sinapsiListPath(std::move(synPath)) {}
 
     static std::string normalizeNeuronId(const std::string &rawId)
     {
@@ -117,11 +136,12 @@ public:
 
             try
             {
+                std::string nType = cols[1];
                 float x = std::stof(cols[2]);
                 float y = std::stof(cols[3]);
                 float z = std::stof(cols[4]);
                 int idx = static_cast<int>(neurons.size());
-                neurons.emplace_back(normId, x, y, z, 0.0f, 1.0f);
+                neurons.emplace_back(normId, nType, x, y, z, 0.0f, 1.0f);
                 idToIndex[normId] = idx;
             }
             catch (...)
@@ -132,9 +152,15 @@ public:
         return neurons;
     }
 
-    std::vector<Sinapsi> loadSinapsiList(const std::unordered_map<std::string, int> &idToIndex) const
+    std::vector<Sinapsi> loadSinapsiListWithEffectors(
+        const std::unordered_map<std::string, int> &idToIndex,
+        std::vector<Effector> &effectors,
+        std::unordered_map<std::string, int> &effToIndex) const
     {
         std::vector<Sinapsi> synapses;
+        effectors.clear();
+        effToIndex.clear();
+
         std::ifstream file(sinapsiListPath);
         if (!file.is_open())
         {
@@ -144,7 +170,7 @@ public:
 
         std::string line;
         bool isHeader = true;
-        size_t skippedUnmapped = 0;
+        size_t skippedSource = 0;
 
         while (std::getline(file, line))
         {
@@ -170,11 +196,33 @@ public:
             std::string dstId = normalizeNeuronId(cols[1]);
 
             auto itSrc = idToIndex.find(srcId);
-            auto itDst = idToIndex.find(dstId);
-            if (itSrc == idToIndex.end() || itDst == idToIndex.end())
+            if (itSrc == idToIndex.end())
             {
-                ++skippedUnmapped;
+                ++skippedSource;
                 continue;
+            }
+
+            int dstNeuronIdx = -1;
+            int dstEffectorIdx = -1;
+
+            auto itDstNeuron = idToIndex.find(dstId);
+            if (itDstNeuron != idToIndex.end())
+            {
+                dstNeuronIdx = itDstNeuron->second;
+            }
+            else
+            {
+                auto itEff = effToIndex.find(dstId);
+                if (itEff == effToIndex.end())
+                {
+                    dstEffectorIdx = static_cast<int>(effectors.size());
+                    effectors.emplace_back(dstId, classifyEffectorGroup(dstId));
+                    effToIndex[dstId] = dstEffectorIdx;
+                }
+                else
+                {
+                    dstEffectorIdx = itEff->second;
+                }
             }
 
             try
@@ -185,7 +233,7 @@ public:
                 {
                     synType = 'e';
                 }
-                synapses.emplace_back(itSrc->second, itDst->second, weight, synType);
+                synapses.emplace_back(itSrc->second, dstNeuronIdx, dstEffectorIdx, weight, synType);
             }
             catch (...)
             {
@@ -193,12 +241,39 @@ public:
             }
         }
 
-        if (skippedUnmapped > 0)
+        if (skippedSource > 0)
         {
-            std::cout << "Sinapsi saltate per entita' non in posizioni: "
-                      << skippedUnmapped << "\n";
+            std::cout << "Sinapsi saltate per source non in posizioni: "
+                      << skippedSource << "\n";
         }
         return synapses;
+    }
+
+    std::vector<int> getSensoryIndices(const std::vector<Neuron> &neurons) const
+    {
+        std::vector<int> sensory;
+        for (size_t i = 0; i < neurons.size(); ++i)
+        {
+            if (neurons[i].type.find("SENSORY") != std::string::npos)
+            {
+                sensory.push_back(static_cast<int>(i));
+            }
+        }
+        return sensory;
+    }
+
+    void printEffectorSummary(const std::vector<Effector> &effectors) const
+    {
+        std::unordered_map<std::string, int> counts;
+        for (const auto &e : effectors)
+        {
+            counts[e.group]++;
+        }
+        std::cout << "Effettori totali: " << effectors.size() << "\n";
+        for (const auto &kv : counts)
+        {
+            std::cout << "  - " << kv.first << ": " << kv.second << "\n";
+        }
     }
 
     void printNeuronPreview(const std::vector<Neuron> &neurons) const
@@ -207,7 +282,10 @@ public:
         size_t limit = neurons.size() < 5 ? neurons.size() : 5;
         for (size_t i = 0; i < limit; ++i)
         {
-            std::cout << "  [" << i << "] id=" << neurons[i].id << " pos=(" << neurons[i].x << ", " << neurons[i].y << ", " << neurons[i].z << ")\n";
+            std::cout << "  [" << i << "] id=" << neurons[i].id
+                      << " type=" << neurons[i].type
+                      << " pos=(" << neurons[i].x << ", "
+                      << neurons[i].y << ", " << neurons[i].z << ")\n";
         }
     }
 
@@ -217,7 +295,11 @@ public:
         size_t limit = synapses.size() < 5 ? synapses.size() : 5;
         for (size_t i = 0; i < limit; ++i)
         {
-            std::cout << "  [" << i << "] " << synapses[i].from_idx << " -> " << synapses[i].to_idx << " w=" << synapses[i].weight << " type=" << synapses[i].type << "\n";
+            std::cout << "  [" << i << "] " << synapses[i].from_idx
+                      << " -> n:" << synapses[i].to_idx
+                      << " / eff:" << synapses[i].to_effector_idx
+                      << " w=" << synapses[i].weight
+                      << " type=" << synapses[i].type << "\n";
         }
     }
 };
