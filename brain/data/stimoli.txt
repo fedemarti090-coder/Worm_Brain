@@ -1,6 +1,8 @@
-1 -> NONE
-2 -> ALL
-3 -> ANTERIOR
-4 -> PULSE
-+ / - -> stim_intensity (di 0.5f)
-q -> quit
+Controlli della finestra "Stimoli":
+- Modalita' NONE: nessuno stimolo.
+- Modalita' ALL: stimola tutti i neuroni sensoriali.
+- Modalita' ANTERIOR: stimola i neuroni sensoriali anteriori.
+- Modalita' PULSE: stimola tutti i sensori per 10 step ogni 30.
+- Intensita': regola la corrente applicata ai sensori selezionati.
+
+La simulazione si chiude con il pulsante X della finestra.
