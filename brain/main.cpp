@@ -1,10 +1,18 @@
 #include "src/LoadData.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+enum class StimulusMode {
+    NONE,
+    ALL,
+    ANTERIOR,
+    PULSE
+};
 
 void step_network(
     std::vector<Neuron>& neurons,
@@ -87,6 +95,74 @@ void step_network(
     }
 }
 
+static bool isAnteriorSensor(const std::string& id) {
+    return id.find("ADF") == 0 ||
+           id.find("ADL") == 0 ||
+           id.find("AFD") == 0 ||
+           id.find("ALM") == 0 ||
+           id.find("ASE") == 0 ||
+           id.find("ASG") == 0 ||
+           id.find("ASH") == 0 ||
+           id.find("ASI") == 0 ||
+           id.find("ASJ") == 0 ||
+           id.find("ASK") == 0 ||
+           id.find("AUA") == 0 ||
+           id.find("AVG") == 0;
+}
+
+static void applyStimulus(
+    StimulusMode mode,
+    int step_t,
+    float intensity,
+    const std::vector<Neuron>& neurons,
+    const std::vector<int>& sensory,
+    std::vector<float>& ext_current,
+    bool& active_this_step
+) {
+    std::fill(ext_current.begin(), ext_current.end(), 0.0f);
+    active_this_step = false;
+
+    if (mode == StimulusMode::NONE) {
+        return;
+    }
+
+    if (mode == StimulusMode::PULSE) {
+        // Impulso breve ogni 40 step (attivo per 8 step)
+        if ((step_t % 40) >= 8) {
+            return;
+        }
+    }
+
+    for (int s_idx : sensory) {
+        if (s_idx < 0 || static_cast<size_t>(s_idx) >= neurons.size()) {
+            continue;
+        }
+        const std::string& id = neurons[static_cast<size_t>(s_idx)].id;
+        bool match = false;
+
+        if (mode == StimulusMode::ALL || mode == StimulusMode::PULSE) {
+            match = true;
+        } else if (mode == StimulusMode::ANTERIOR) {
+            match = isAnteriorSensor(id);
+        }
+
+        if (match) {
+            ext_current[static_cast<size_t>(s_idx)] = intensity;
+            active_this_step = true;
+        }
+    }
+}
+
+static const char* modeName(StimulusMode mode) {
+    switch (mode) {
+        case StimulusMode::NONE:     return "NONE";
+        case StimulusMode::ALL:      return "ALL";
+        case StimulusMode::ANTERIOR: return "ANTERIOR";
+        case StimulusMode::PULSE:    return "PULSE";
+    }
+    return "NONE";
+}
+
 static std::string levelToBox(float val, float maxVal) {
     if (maxVal <= 0.0001f || val <= 0.01f) {
         return "[ ]";
@@ -97,20 +173,22 @@ static std::string levelToBox(float val, float maxVal) {
     return "[#]";
 }
 
-void renderBoxes(
+void renderFrame(
     int t,
     int step_spikes,
-    bool stimulus_on,
+    StimulusMode mode,
+    bool stim_active,
     const std::vector<int>& sensory,
     const std::vector<bool>& spiked,
     const std::vector<Effector>& effectors,
-    float dorsal_avg,
-    float ventral_avg,
-    float pharynx_avg
+    float d_avg,
+    float v_avg,
+    float p_avg
 ) {
     std::cout << "\n=== step " << t
-              << " | stimolo: " << (stimulus_on ? "ON " : "OFF")
-              << " | spike rete: " << step_spikes << " ===\n";
+              << " | mode: " << modeName(mode)
+              << " (" << (stim_active ? "ON" : "OFF") << ")"
+              << " | spike: " << step_spikes << " ===\n";
 
     std::cout << "INPUT (sensori): ";
     const size_t max_in_boxes = 20;
@@ -127,7 +205,7 @@ void renderBoxes(
     }
     std::cout << "\n";
 
-    const float max_eff = 20.0f;
+    const float max_eff = 30.0f;
 
     std::cout << "DORSAL (D):      ";
     int d_shown = 0;
@@ -137,7 +215,7 @@ void renderBoxes(
             if (++d_shown >= 16) break;
         }
     }
-    std::cout << " (avg=" << dorsal_avg << ")\n";
+    std::cout << " (avg=" << d_avg << ")\n";
 
     std::cout << "VENTRAL (V):     ";
     int v_shown = 0;
@@ -147,7 +225,7 @@ void renderBoxes(
             if (++v_shown >= 16) break;
         }
     }
-    std::cout << " (avg=" << ventral_avg << ")\n";
+    std::cout << " (avg=" << v_avg << ")\n";
 
     std::cout << "PHARYNX (P):     ";
     int p_shown = 0;
@@ -157,7 +235,12 @@ void renderBoxes(
             if (++p_shown >= 12) break;
         }
     }
-    std::cout << " (avg=" << pharynx_avg << ")\n";
+    std::cout << " (avg=" << p_avg << ")\n";
+
+    float dv = d_avg - v_avg;
+    std::cout << "CURVA (D-V):     " << dv
+              << (dv > 0.2f ? "  --> tira DORSALE" : (dv < -0.2f ? "  --> tira VENTRALE" : "  --> neutro"))
+              << "\n";
 }
 
 int main() {
@@ -175,27 +258,36 @@ int main() {
     }
 
     const float dt = 0.1f;
-    const float leak = 0.25f;
-    const float eff_leak = 0.4f;
-    const float weight_scale = 0.03f;
-    const int steps = 200;
+    const float leak = 0.35f;
+    const float eff_leak = 0.85f;
+    const float weight_scale = 0.02f;
+    const float stim_intensity = 4.0f;
+    const int total_steps = 240;
 
+    std::vector<float> ext(neurons.size(), 0.0f);
     std::vector<bool> spiked(neurons.size(), false);
 
-    for (int t = 0; t < steps; ++t) {
-        std::vector<float> ext(neurons.size(), 0.0f);
-
-        bool stim_on = ((t % 60) < 30);
-        if (stim_on) {
-            for (int s_idx : sensory) {
-                ext[static_cast<size_t>(s_idx)] = 3.5f;
-            }
+    for (int t = 0; t < total_steps; ++t) {
+        // Cambio automatico di modalita' ogni 60 step per osservare le differenze:
+        // 0..59: ALL | 60..119: NONE | 120..179: ANTERIOR | 180..239: PULSE
+        StimulusMode current_mode = StimulusMode::NONE;
+        if (t < 60) {
+            current_mode = StimulusMode::ALL;
+        } else if (t < 120) {
+            current_mode = StimulusMode::NONE;
+        } else if (t < 180) {
+            current_mode = StimulusMode::ANTERIOR;
+        } else {
+            current_mode = StimulusMode::PULSE;
         }
+
+        bool stim_active = false;
+        applyStimulus(current_mode, t, stim_intensity, neurons, sensory, ext, stim_active);
 
         int step_spikes = 0;
         step_network(neurons, effectors, synapses, ext, spiked, dt, leak, eff_leak, weight_scale, step_spikes);
 
-        if (t % 15 == 0 || t == steps - 1) {
+        if (t % 15 == 0 || t == total_steps - 1) {
             float d_sum = 0.0f;
             int d_cnt = 0;
             float v_sum = 0.0f;
@@ -220,7 +312,7 @@ int main() {
             float v_avg = v_cnt > 0 ? v_sum / static_cast<float>(v_cnt) : 0.0f;
             float p_avg = p_cnt > 0 ? p_sum / static_cast<float>(p_cnt) : 0.0f;
 
-            renderBoxes(t, step_spikes, stim_on, sensory, spiked, effectors, d_avg, v_avg, p_avg);
+            renderFrame(t, step_spikes, current_mode, stim_active, sensory, spiked, effectors, d_avg, v_avg, p_avg);
         }
     }
 
