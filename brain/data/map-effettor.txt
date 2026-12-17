@@ -1,0 +1,47 @@
+Effettori totali: 121
+  - VENTRAL_MUSCLE: 47
+  - DORSAL_MUSCLE: 48
+  - OTHER_APPARATUS: 3
+  - OTHER: 23
+Sensoriali: 61
+
+Effettori totali: 121
+  - VENTRAL_MUSCLE: 47
+  - DORSAL_MUSCLE: 48
+  - OTHER_APPARATUS: 3
+  - OTHER: 23
+Effettori nel gruppo [OTHER_APPARATUS]:
+  - MC2DR
+  - MC2V
+  - MC2DL
+Effettori nel gruppo [OTHER]:
+  - PM1VL
+  - PM3VL
+  - PM4D
+  - PM4VL
+  - PM1VR
+  - PM3VR
+  - PM4VR
+  - PM5VR
+  - PM5D
+  - PM5VL
+  - PM2D
+  - PM6D
+  - PM6VL
+  - PM6VR
+  - PM7D
+  - PM7VR
+  - HYP
+  - INTESTINE
+  - INTL
+  - VM2AL
+  - VM2AR
+  - VM2PL
+  - VM2PR
+
+Effettori totali: 121
+  - VULVAL_MUSCLE: 4
+  - BODY_OTHER: 3
+  - VENTRAL_MUSCLE: 47
+  - DORSAL_MUSCLE: 48
+  - PHARYNX: 19

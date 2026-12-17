@@ -10,9 +10,3 @@ Sensoriali trovati: 61
   sensor [23] = ALML
   sensor [24] = ALMR
 
-Effettori totali: 121
-  - VENTRAL_MUSCLE: 47
-  - DORSAL_MUSCLE: 48
-  - OTHER_APPARATUS: 3
-  - OTHER: 23
-Sensoriali: 61

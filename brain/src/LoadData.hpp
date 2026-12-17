@@ -59,9 +59,17 @@ private:
         {
             return "VENTRAL_MUSCLE";
         }
-        if (id == "ANAL" || id.find("M") == 0 || id.find("MC") == 0 || id.find("G") == 0)
+        if (id.find("PM") == 0 || id.find("MC") == 0)
         {
-            return "OTHER_APPARATUS";
+            return "PHARYNX";
+        }
+        if (id.find("VM") == 0)
+        {
+            return "VULVAL_MUSCLE";
+        }
+        if (id.find("INT") == 0 || id == "HYP")
+        {
+            return "BODY_OTHER";
         }
         return "OTHER";
     }
@@ -300,6 +308,24 @@ public:
                       << " / eff:" << synapses[i].to_effector_idx
                       << " w=" << synapses[i].weight
                       << " type=" << synapses[i].type << "\n";
+        }
+    }
+
+    void printEffectorsByGroup(const std::vector<Effector> &effectors, const std::string &targetGroup) const
+    {
+        std::cout << "Effettori nel gruppo [" << targetGroup << "]:\n";
+        int count = 0;
+        for (const auto &e : effectors)
+        {
+            if (e.group == targetGroup)
+            {
+                std::cout << "  - " << e.id << "\n";
+                ++count;
+            }
+        }
+        if (count == 0)
+        {
+            std::cout << "  (nessuno)\n";
         }
     }
 };
