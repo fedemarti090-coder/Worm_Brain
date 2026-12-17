@@ -13,7 +13,7 @@ grafo neuronale.
 > ricostruzione predittiva del comportamento dell'animale.
 
 <p align="center">
-  <img src="doc/img/Video%20Project%2012.gif" alt="Animazione dimostrativa di WormBrain" width="900">
+  <img src="doc/img/Video%20Project%2013.gif" alt="Animazione dimostrativa di WormBrain" width="900">
 </p>
 
 ## In breve
@@ -120,6 +120,11 @@ sull'asse verticale; non è una vista anatomica 3D.
 
 La visualizzazione del connectoma mostra solo gli archi tra neuroni caricati:
 le connessioni verso gli effettori non sono rappresentate come nodi del grafo.
+
+<p align="center">
+  <img src="doc/img/Video%20Project%2012.gif" alt="Animazione dimostrativa di WormBrain" width="900">
+</p>
+
 
 ## Metodo della simulazione
 
