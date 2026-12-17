@@ -1,0 +1,3 @@
+Data-Raw -> data grezza dal web
+Data-Extract -> elaborazione data grezza
+Data -> data pulita
