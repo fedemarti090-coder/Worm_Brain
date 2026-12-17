@@ -1,0 +1,6 @@
+1 -> NONE
+2 -> ALL
+3 -> ANTERIOR
+4 -> PULSE
++ / - -> stim_intensity (di 0.5f)
+q -> quit
