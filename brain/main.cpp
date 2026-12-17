@@ -123,6 +123,7 @@ int main()
     const float effectorLeak = 0.85f;
     const float weightScale = 0.02f;
     float stim_intensity = 4.0f;
+    bool show_connectome = true;
     const char *stimulusModes[] = {"NONE", "ALL", "ANTERIOR", "PULSE"};
     int stim_mode_index = static_cast<int>(StimulusMode::ALL);
     StimulusMode stim_mode = StimulusMode::ALL;
@@ -168,19 +169,24 @@ int main()
         if (t == 0)
         {
             ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(250.0f, 150.0f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(250.0f, 175.0f), ImGuiCond_Always);
         }
         ImGui::Begin("Stimoli");
         ImGui::Combo("Modalita'", &stim_mode_index, stimulusModes,
-                     static_cast<int>(std::size(stimulusModes)));
+                     IM_ARRAYSIZE(stimulusModes));
         stim_mode = static_cast<StimulusMode>(stim_mode_index);
         ImGui::SliderFloat("Intensita'", &stim_intensity, 0.0f, 15.0f);
         ImGui::Text("Stimolo: %s", stim_active ? "ATTIVO" : "OFF");
         ImGui::Text("Sensori: %d | Spike: %d",
                     static_cast<int>(sensory.size()), step_spikes);
+        ImGui::Checkbox("Mostra connectoma", &show_connectome);
         ImGui::End();
 
-        renderer.drawPlots(static_cast<float>(t));
+        renderer.drawPlots(static_cast<float>(t), d_avg, v_avg, step_spikes);
+        if (show_connectome)
+        {
+            renderer.drawConnectome(neurons, synapses, spiked, t, &show_connectome);
+        }
 
         ImGui::Render();
         int display_w, display_h;
