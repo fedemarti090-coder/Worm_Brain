@@ -235,6 +235,20 @@ file MorphML, conservati nel riferimento globale della sorgente e in
 micrometri (`µm`). Non sono medie dei rami neuronali e non vengono trasformate
 dallo script di estrazione.
 
+### Mappatura spaziale di neuroni e connessioni
+
+Il file delle posizioni associa ogni identificativo neuronale alle coordinate
+del soma; il CSV sinaptico usa gli stessi identificativi nei campi `Source` e
+`Target`. Questa corrispondenza permette di collocare i neuroni nello spazio e
+di tracciare gli archi del connectoma. Le immagini seguenti mostrano due viste
+esplorative dei dati: il connectoma disposto lungo il corpo e la distribuzione
+spaziale dei neuroni con quelli motori evidenziati.
+
+<p align="center">
+  <img src="test/img/img-0.png" alt="Connectoma di C. elegans disposto nello spazio" width="49%">
+  <img src="test/img/img-1.png" alt="Distribuzione spaziale dei neuroni motori evidenziati" width="49%">
+</p>
+
 ### Esplorazione delle morfologie
 
 Il repository conserva anche una visualizzazione 3D sperimentale delle
