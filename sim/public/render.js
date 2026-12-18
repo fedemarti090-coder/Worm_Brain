@@ -69,7 +69,7 @@ window.electronAPI.loadNeuralData()
         const summary = neuralNetwork.summary;
         networkStatus.textContent =
             `Rete attiva: ${summary.neurons} neuroni, ${summary.synapses} sinapsi, ` +
-            `${summary.sensory} sensori (stimolo ALL)`;
+            `${summary.sensory} sensori | input ambientale: contatto`;
     })
     .catch((error) => {
         console.error('Caricamento rete neurale non riuscito:', error);
@@ -89,30 +89,32 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = Math.min(clock.getDelta(), 0.05);
+    controls.update();
+    worm.update(delta, world);
+
     if (neuralNetwork) {
         networkAccumulator += delta;
         statusAccumulator += delta;
 
         while (networkAccumulator >= networkStep) {
-            const activity = neuralNetwork.step({ dt: networkStep });
+            const activity = neuralNetwork.step({
+                dt: networkStep,
+                externalInputs: worm.getTouchInputs()
+            });
             worm.setMotorProfile(neuralNetwork.getMuscleProfile(worm.segmentCount));
             networkAccumulator -= networkStep;
 
             if (statusAccumulator >= 0.5) {
                 networkStatus.textContent =
                     `Rete attiva: ${neuralNetwork.summary.neurons} neuroni, ` +
-                    `${neuralNetwork.summary.synapses} sinapsi | ` +
-                    `spike: ${activity.spikes} | muscoli D/V: ` +
+                    `${neuralNetwork.summary.synapses} sinapsi | input tattili: ${activity.inputs} | ` +
+                    `spike: ${activity.spikes} | drive: ${worm.locomotionDrive.toFixed(2)} | muscoli D/V: ` +
                     `${activity.dorsal.toFixed(2)} / ${activity.ventral.toFixed(2)}`;
             }
         }
         if (statusAccumulator >= 0.5) statusAccumulator = 0;
     }
 
-    controls.update();
-    worm.update(delta, world);
-
-    
     stats.update();
     renderer.render(scene, camera);
 }

@@ -140,6 +140,7 @@ export class NeuralNetwork {
         this.lastSpikeCount = 0;
         this.lastDorsal = 0;
         this.lastVentral = 0;
+        this.lastInputCount = 0;
     }
 
     get summary() {
@@ -156,19 +157,25 @@ export class NeuralNetwork {
         leak = 0.35,
         effectorLeak = 0.85,
         weightScale = 0.02,
-        stimulusMode = 'ALL',
-        intensity = 4
+        externalInputs = {}
     } = {}) {
         const externalCurrent = new Float64Array(this.neurons.length);
-        const mode = stimulusMode.toUpperCase();
-        const isPulseOn = mode !== 'PULSE' || this.stepCount % 30 < 10;
+        const inputs = externalInputs instanceof Map
+            ? externalInputs.entries()
+            : Object.entries(externalInputs);
+        const sensorySet = new Set(this.sensoryIndices);
+        this.lastInputCount = 0;
 
-        if (mode === 'ALL' || mode === 'ANTERIOR' || (mode === 'PULSE' && isPulseOn)) {
-            for (const index of this.sensoryIndices) {
-                const id = this.neurons[index].id;
-                const isAnterior = /^(ADF|ADL|AFD|ALM|ASE|ASG|ASH|ASI|ASJ|ASK|AUA|AVG)/.test(id);
-                if (mode !== 'ANTERIOR' || isAnterior) externalCurrent[index] = intensity;
-            }
+        for (const [rawId, rawCurrent] of inputs) {
+            const id = normalizeNeuronId(rawId);
+            const index = this.neuronIndex.get(id);
+            if (index === undefined) throw new Error(`Input esterno riferito a un neurone inesistente: ${id}.`);
+            if (!sensorySet.has(index)) throw new Error(`Il neurone ${id} non è sensoriale.`);
+
+            const current = Number(rawCurrent);
+            if (!Number.isFinite(current)) throw new Error(`Input esterno non numerico per ${id}.`);
+            externalCurrent[index] += current;
+            if (current !== 0) this.lastInputCount++;
         }
 
         this.deltaPotential.fill(0);
@@ -242,6 +249,7 @@ export class NeuralNetwork {
             spikes: this.lastSpikeCount,
             dorsal: this.lastDorsal,
             ventral: this.lastVentral,
+            inputs: this.lastInputCount,
             step: this.stepCount
         };
     }

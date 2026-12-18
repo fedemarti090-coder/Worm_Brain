@@ -10,8 +10,6 @@ export class Worm {
         this.radialSegments = options.radialSegments ?? 12;
         this.baseRadius = options.baseRadius ?? 3.2;
         this.segmentLength = options.segmentLength ?? 3.2;
-        this.speed = options.speed ?? 1.5;
-        this.time = 0;
         this.spine = [];
         this.velocity = new THREE.Vector3(
             options.velocity?.x ?? 0,
@@ -25,9 +23,15 @@ export class Worm {
         this.grounded = false;
         this.groundClearance = options.groundClearance ?? 0.15;
         this.motorSensitivity = options.motorSensitivity ?? 0.15;
-        this.maxCurvature = options.maxCurvature ?? 0.12;
+        this.motorDriveGain = options.motorDriveGain ?? 120;
+        this.gaitFrequency = options.gaitFrequency ?? 1.2;
+        this.maxGaitAmplitude = options.maxGaitAmplitude ?? this.baseRadius * 1.5;
+        this.maxForwardSpeed = options.maxForwardSpeed ?? 8;
+        this.gaitPhase = 0;
+        this.locomotionDrive = 0;
         this.dorsalActivation = new Float32Array(this.segmentCount);
         this.ventralActivation = new Float32Array(this.segmentCount);
+        this.touchBySegment = new Float32Array(this.segmentCount);
 
         for (let i = 0; i < this.segmentCount; i++) {
             const t = i / (this.segmentCount - 1);
@@ -87,27 +91,53 @@ export class Worm {
     }
 
     setMotorProfile({ dorsal = [], ventral = [] } = {}) {
+        let totalActivation = 0;
         for (let i = 0; i < this.segmentCount; i++) {
             this.dorsalActivation[i] = dorsal[i] ?? 0;
             this.ventralActivation[i] = ventral[i] ?? 0;
+            totalActivation += this.dorsalActivation[i] + this.ventralActivation[i];
         }
+        const averageActivation = totalActivation / this.segmentCount;
+        this.locomotionDrive = Math.tanh(averageActivation * this.motorDriveGain);
+    }
+
+    getTouchInputs() {
+        const sample = (position, radius = 3) => {
+            const center = Math.round(position * (this.segmentCount - 1));
+            let intensity = 0;
+            for (let i = Math.max(0, center - radius); i <= Math.min(this.segmentCount - 1, center + radius); i++) {
+                intensity = Math.max(intensity, this.touchBySegment[i]);
+            }
+            return intensity;
+        };
+
+        return {
+            ALML: sample(0.27, 4),
+            ALMR: sample(0.27, 4),
+            AVM: sample(0.38, 3),
+            PVM: sample(0.68, 3),
+            PLML: sample(0.82, 4),
+            PLMR: sample(0.82, 4)
+        };
     }
 
     update(delta = 0.016, ground = this.ground) {
         this.ground = ground;
-        let angle = 0;
-        let x = -((this.segmentCount - 1) * this.segmentLength) / 2;
-        let z = 0;
+        this.touchBySegment.fill(0);
+        this.gaitPhase = (this.gaitPhase + delta * this.gaitFrequency * Math.PI * 2) % (Math.PI * 2);
+        const bodyLength = (this.segmentCount - 1) * this.segmentLength;
 
         for (let i = 0; i < this.spine.length; i++) {
-            if (i > 0) {
-                const muscleDifference = this.dorsalActivation[i - 1] - this.ventralActivation[i - 1];
-                const normalizedActivation = Math.tanh(muscleDifference * this.motorSensitivity);
-                angle += normalizedActivation * this.maxCurvature;
-                x += Math.cos(angle) * this.segmentLength;
-                z += Math.sin(angle) * this.segmentLength;
-            }
-            this.spine[i].set(x, 0, z);
+            const t = i / (this.spine.length - 1);
+            const muscleDifference = this.dorsalActivation[i] - this.ventralActivation[i];
+            const neuralBend = Math.tanh(muscleDifference * this.motorSensitivity) * this.baseRadius;
+            const wave = this.locomotionDrive * this.maxGaitAmplitude *
+                Math.sin(this.gaitPhase - t * Math.PI * 2);
+            this.spine[i].set(
+                (t - 0.5) * bodyLength,
+                0,
+                wave + neuralBend
+            );
         }
 
         const curve = new THREE.CatmullRomCurve3(this.spine, false, 'catmullrom', 0.5);
@@ -161,8 +191,12 @@ export class Worm {
     }
 
     _applyGroundCollision(delta) {
+        if (this.grounded && this.locomotionDrive > 0) {
+            this.group.position.x += this.maxForwardSpeed * this.locomotionDrive * delta;
+        }
         this.velocity.y += this.gravity * delta;
         this.group.position.addScaledVector(this.velocity, delta);
+        const downwardSpeed = Math.max(0, -this.velocity.y);
 
         let requiredGroupY = -Infinity;
         for (let i = 0; i < this.spine.length; i++) {
@@ -178,6 +212,7 @@ export class Worm {
 
             if (penetration > 0) {
                 requiredGroupY = Math.max(requiredGroupY, this.group.position.y + penetration);
+                this.touchBySegment[i] = Math.min(4, downwardSpeed * 12 + penetration * 20);
             }
         }
 
