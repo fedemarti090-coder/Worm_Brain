@@ -2,11 +2,11 @@
 
 **Un banco di lavoro interattivo per esplorare il connectoma di *Caenorhabditis elegans*.**
 
-WormBrain raccoglie dati di posizione neuronale e connessione sinaptica in una
-piccola applicazione sperimentale. La GUI consente di applicare stimoli ai
-neuroni sensoriali, osservare una simulazione discreta, seguire l'attivazione
-muscolare e confrontare il risultato con una rappresentazione del corpo e del
-grafo neuronale.
+WormBrain raccoglie dati di posizione neuronale e connessione sinaptica in due
+prototipi sperimentali: una GUI C++ per esplorare la rete e una simulazione 3D
+separata basata su Electron e Three.js. La prima applica stimoli controllati e
+visualizza il connectoma; la seconda collega input tattili, muscoli e movimento
+del verme.
 
 > **Stato del progetto:** prototipo di ricerca e visualizzazione. La dinamica
 > implementata è didattica e non è un modello biofisico validato né una
@@ -20,12 +20,12 @@ grafo neuronale.
 
 - **Dati:** CSV di neuroni, posizioni dei soma, connessioni chimiche ed
   elettriche.
-- **Stimoli:** `NONE`, `ALL`, `ANTERIOR` e `PULSE`, con intensità regolabile.
+- **Stimoli C++:** `NONE`, `ALL`, `ANTERIOR` e `PULSE`, con intensità regolabile.
 - **Simulazione:** integrazione discreta di potenziali, soglia di spike,
   propagazione sinaptica e attivazione degli effettori.
-- **Visualizzazione:** grafici live, verme 2D articolato e finestra separata
-  per il connectoma.
-- **Implementazione:** C++20, GLFW, OpenGL 3, Dear ImGui e ImPlot.
+- **Interfaccia C++:** grafici live, verme 2D schematico e finestra del connectoma.
+- **Prototipo 3D:** Electron, Three.js, input tattili, locomozione e riflesso al click.
+- **Implementazione C++:** C++20, GLFW, OpenGL 3, Dear ImGui e ImPlot.
 
 ## La GUI
 
@@ -171,6 +171,47 @@ Questi parametri descrivono l'implementazione software, non costanti
 fisiologiche calibrate. Lo step è fisso e non viene ricavato dal tempo reale:
 la velocità temporale apparente dipende anche dal frame rate della finestra.
 
+## Simulazione 3D interattiva (Electron e Three.js)
+
+La cartella [`sim/`](sim/) contiene un prototipo 3D separato dalla GUI C++.
+Carica `data/neuron-positions.csv` e `data/sinapsi-list.csv` tramite il processo
+principale Electron, quindi esegue in JavaScript la dinamica discreta della
+rete descritta sopra. Il pannello mostra neuroni, sinapsi, input tattili,
+spike, attivazione muscolare e drive locomotorio.
+
+<p align="center">
+  <img src="doc/img/Video%20Project%2014.gif" alt="Video della simulazione 3D del verme" width="900">
+</p>
+
+Per avviarlo su Windows, dalla root del repository:
+
+```powershell
+Set-Location .\sim
+npm install
+npm start
+```
+
+`npm install` serve solo alla prima configurazione o dopo modifiche alle
+dipendenze.
+
+### Input sensoriali e movimento
+
+In questo prototipo non viene applicato lo stimolo automatico `ALL`: la rete
+riceve input dall'ambiente. Il contatto del corpo con il terreno alimenta i
+recettori tattili ALM/AVM nella regione anteriore e PLM/PVM in quella
+posteriore. Un click sinistro sul corpo produce un riflesso: il verme scatta
+via dal lato colpito, si solleva e genera un breve segnale tattile ai neuroni
+della regione selezionata.
+
+L'attività degli effettori muscolari controlla l'ampiezza di un'onda laterale
+che percorre il corpo; quando il verme ha trazione sul terreno, l'onda produce
+avanzamento. Senza attività muscolare o senza contatto col suolo non c'è spinta.
+
+La locomozione è una semplificazione cinematica: il movimento in avanti è
+ricavato dall'attività muscolare e dal contatto, non da una risoluzione completa
+delle forze, dell'attrito o della biomeccanica. Il modello neurale e i
+parametri motori restano sperimentali e non calibrati biologicamente.
+
 ## Dati e risultati del dataset incluso
 
 Il dataset distribuito contiene:
@@ -290,6 +331,15 @@ WormBrain/
 │   ├── json/                   # morfologie già estratte
 │   ├── neural-network/         # prototipi di rete
 │   └── visual/                 # prototipi di visualizzazione
+├── sim/                        # prototipo 3D Electron/Three.js
+│   ├── main.js                 # finestra Electron e caricamento CSV via IPC
+│   ├── preload.js              # API IPC esposta al renderer
+│   └── public/
+│       ├── render.js           # scena, rete, input e loop di simulazione
+│       └── class/
+│           ├── neural-network.js # parser CSV e dinamica discreta JS
+│           ├── worm.js         # collisioni, muscoli, locomozione e riflesso
+│           └── world.js        # terreno procedurale
 └── doc/
     ├── img/                    # schermate e animazione dimostrativa
     └── roadmap.txt
@@ -306,6 +356,8 @@ WormBrain è una piattaforma esplorativa, non un digital twin. In particolare:
   plasticità o parametri calibrati sperimentalmente;
 - la catena 2D illustra una risposta motoria, ma non risolve forze, geometria
   corporea o contatto con l'ambiente;
+- la locomozione 3D è cinematica e usa solo il contatto col terreno e gli
+  effettori disponibili; non rappresenta una locomozione biologica validata;
 - alcuni prototipi Python in `Data-Extract/` sono legacy e possono richiedere
   percorsi o dipendenze aggiuntive; non esiste un `requirements.txt` comune.
 
