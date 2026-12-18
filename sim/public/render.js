@@ -51,6 +51,8 @@ world.addTo(scene);
 
 const worm = new Worm(0, 6, 0);
 worm.addTo(scene);
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
 
 const networkStatus = document.createElement('div');
 networkStatus.id = 'network-status';
@@ -69,13 +71,30 @@ window.electronAPI.loadNeuralData()
         const summary = neuralNetwork.summary;
         networkStatus.textContent =
             `Rete attiva: ${summary.neurons} neuroni, ${summary.synapses} sinapsi, ` +
-            `${summary.sensory} sensori | input ambientale: contatto`;
+            `${summary.sensory} sensori | clicca il verme per farlo sobbalzare`;
     })
     .catch((error) => {
         console.error('Caricamento rete neurale non riuscito:', error);
         networkStatus.textContent = `Errore rete neurale: ${error.message}`;
         networkStatus.classList.add('error');
     });
+
+canvas.addEventListener('click', (event) => {
+    if (event.button !== 0) return;
+
+    const bounds = canvas.getBoundingClientRect();
+    pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+    pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
+    scene.updateMatrixWorld(true);
+    raycaster.setFromCamera(pointer, camera);
+
+    const hit = raycaster.intersectObject(worm.mesh, false)[0];
+    if (!hit) return;
+
+    const bodyPosition = worm.startleAt(hit.point);
+    networkStatus.textContent =
+        `Sobbalzo: input tattile ${bodyPosition < 0.5 ? 'anteriore' : 'posteriore'} inviato alla rete`;
+});
 
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -109,7 +128,7 @@ function animate() {
                     `Rete attiva: ${neuralNetwork.summary.neurons} neuroni, ` +
                     `${neuralNetwork.summary.synapses} sinapsi | input tattili: ${activity.inputs} | ` +
                     `spike: ${activity.spikes} | drive: ${worm.locomotionDrive.toFixed(2)} | muscoli D/V: ` +
-                    `${activity.dorsal.toFixed(2)} / ${activity.ventral.toFixed(2)}`;
+                    `${activity.dorsal.toFixed(2)} / ${activity.ventral.toFixed(2)} | click = sobbalzo`;
             }
         }
         if (statusAccumulator >= 0.5) statusAccumulator = 0;

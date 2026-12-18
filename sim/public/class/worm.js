@@ -32,6 +32,15 @@ export class Worm {
         this.dorsalActivation = new Float32Array(this.segmentCount);
         this.ventralActivation = new Float32Array(this.segmentCount);
         this.touchBySegment = new Float32Array(this.segmentCount);
+        this.touchPulseDuration = options.touchPulseDuration ?? 0.65;
+        this.touchPulseRemaining = 0;
+        this.touchPulseStrength = 0;
+        this.startleDuration = options.startleDuration ?? 0.55;
+        this.startleRemaining = 0;
+        this.startleAge = 0;
+        this.startleStrength = 0;
+        this.startlePosition = 0.5;
+        this.startleDirection = -1;
 
         for (let i = 0; i < this.segmentCount; i++) {
             const t = i / (this.segmentCount - 1);
@@ -111,7 +120,7 @@ export class Worm {
             return intensity;
         };
 
-        return {
+        const inputs = {
             ALML: sample(0.27, 4),
             ALMR: sample(0.27, 4),
             AVM: sample(0.38, 3),
@@ -119,13 +128,51 @@ export class Worm {
             PLML: sample(0.82, 4),
             PLMR: sample(0.82, 4)
         };
+
+        if (this.touchPulseRemaining > 0) {
+            const intensity = 4 * this.touchPulseStrength;
+            const receptors = this.startlePosition < 0.5
+                ? ['ALML', 'ALMR', 'AVM']
+                : ['PVM', 'PLML', 'PLMR'];
+            for (const receptor of receptors) {
+                inputs[receptor] = Math.max(inputs[receptor], intensity);
+            }
+        }
+
+        return inputs;
+    }
+
+    startleAt(worldPoint, strength = 1) {
+        const localPoint = worldPoint.clone();
+        this.group.worldToLocal(localPoint);
+        const bodyLength = (this.segmentCount - 1) * this.segmentLength;
+        this.startlePosition = THREE.MathUtils.clamp(localPoint.x / bodyLength + 0.5, 0, 1);
+        this.startleStrength = THREE.MathUtils.clamp(strength, 0, 1);
+        this.startleDirection = localPoint.z >= 0 ? -1 : 1;
+        this.startleAge = 0;
+        this.startleRemaining = this.startleDuration;
+        this.touchPulseRemaining = this.touchPulseDuration;
+        this.touchPulseStrength = this.startleStrength;
+
+        this.velocity.y += 5.5 * this.startleStrength;
+        this.velocity.x += (this.startlePosition < 0.5 ? 1 : -1) * 2 * this.startleStrength;
+        this.velocity.z += this.startleDirection * 3.5 * this.startleStrength;
+        this.grounded = false;
+        return this.startlePosition;
     }
 
     update(delta = 0.016, ground = this.ground) {
         this.ground = ground;
         this.touchBySegment.fill(0);
+        this.touchPulseRemaining = Math.max(0, this.touchPulseRemaining - delta);
+        if (this.startleRemaining > 0) {
+            this.startleRemaining = Math.max(0, this.startleRemaining - delta);
+            this.startleAge += delta;
+        }
         this.gaitPhase = (this.gaitPhase + delta * this.gaitFrequency * Math.PI * 2) % (Math.PI * 2);
         const bodyLength = (this.segmentCount - 1) * this.segmentLength;
+        const startleEnvelope = this.startleStrength *
+            Math.exp(-this.startleAge * 9) * Math.cos(this.startleAge * 32);
 
         for (let i = 0; i < this.spine.length; i++) {
             const t = i / (this.spine.length - 1);
@@ -133,10 +180,12 @@ export class Worm {
             const neuralBend = Math.tanh(muscleDifference * this.motorSensitivity) * this.baseRadius;
             const wave = this.locomotionDrive * this.maxGaitAmplitude *
                 Math.sin(this.gaitPhase - t * Math.PI * 2);
+            const impactFalloff = Math.exp(-0.5 * Math.pow((t - this.startlePosition) / 0.12, 2));
+            const recoil = this.startleDirection * 4.5 * startleEnvelope * impactFalloff;
             this.spine[i].set(
                 (t - 0.5) * bodyLength,
                 0,
-                wave + neuralBend
+                wave + neuralBend + recoil
             );
         }
 
@@ -184,6 +233,7 @@ export class Worm {
         position.needsUpdate = true;
         color.needsUpdate = true;
         this.geometry.computeVertexNormals();
+        this.geometry.computeBoundingSphere();
 
         if (this.ground) {
             this._applyGroundCollision(delta);
