@@ -24,13 +24,17 @@ export class Worm {
         this.groundFriction = options.groundFriction ?? 0.92;
         this.grounded = false;
         this.groundClearance = options.groundClearance ?? 0.15;
+        this.motorSensitivity = options.motorSensitivity ?? 0.15;
+        this.maxCurvature = options.maxCurvature ?? 0.12;
+        this.dorsalActivation = new Float32Array(this.segmentCount);
+        this.ventralActivation = new Float32Array(this.segmentCount);
 
         for (let i = 0; i < this.segmentCount; i++) {
             const t = i / (this.segmentCount - 1);
             this.spine.push(new THREE.Vector3(
                 (t - 0.5) * this.segmentCount * this.segmentLength,
-                Math.sin(t * Math.PI * 2) * 0.8,
-                Math.sin(t * Math.PI) * 1.8
+                0,
+                0
             ));
         }
 
@@ -82,16 +86,28 @@ export class Worm {
         return this;
     }
 
+    setMotorProfile({ dorsal = [], ventral = [] } = {}) {
+        for (let i = 0; i < this.segmentCount; i++) {
+            this.dorsalActivation[i] = dorsal[i] ?? 0;
+            this.ventralActivation[i] = ventral[i] ?? 0;
+        }
+    }
+
     update(delta = 0.016, ground = this.ground) {
-        this.time += delta * this.speed;
         this.ground = ground;
+        let angle = 0;
+        let x = -((this.segmentCount - 1) * this.segmentLength) / 2;
+        let z = 0;
 
         for (let i = 0; i < this.spine.length; i++) {
-            const t = i / (this.spine.length - 1);
-            const distance = (t - 0.5) * this.segmentCount * this.segmentLength;
-            const targetHeight = Math.sin(t * Math.PI * 2 + this.time) * 0.8;
-            const targetZ = Math.sin(t * Math.PI - this.time * 0.7) * 1.8;
-            this.spine[i].set(distance, targetHeight, targetZ);
+            if (i > 0) {
+                const muscleDifference = this.dorsalActivation[i - 1] - this.ventralActivation[i - 1];
+                const normalizedActivation = Math.tanh(muscleDifference * this.motorSensitivity);
+                angle += normalizedActivation * this.maxCurvature;
+                x += Math.cos(angle) * this.segmentLength;
+                z += Math.sin(angle) * this.segmentLength;
+            }
+            this.spine[i].set(x, 0, z);
         }
 
         const curve = new THREE.CatmullRomCurve3(this.spine, false, 'catmullrom', 0.5);
@@ -122,12 +138,16 @@ export class Worm {
                     center.z + offset.z * taper
                 );
 
-                const muscleWave = 0.5 + 0.5 * Math.sin(t * Math.PI * 16 - this.time * 2.4);
-                const band = 0.5 + 0.5 * Math.sin(t * Math.PI * 7 + this.time);
-                const r = THREE.MathUtils.lerp(0.16, 0.72, muscleWave);
-                const g = THREE.MathUtils.lerp(0.50, 0.78, band);
-                const b = THREE.MathUtils.lerp(0.22, 0.38, muscleWave * 0.5);
-                color.setXYZ(index, r, g, b);
+                const normalizedSegment = Math.floor(t * (this.segmentCount - 1));
+                const dorsal = this.dorsalActivation[normalizedSegment];
+                const ventral = this.ventralActivation[normalizedSegment];
+                const muscleActivity = Math.min(1, (dorsal + ventral) * 0.04);
+                color.setXYZ(
+                    index,
+                    THREE.MathUtils.lerp(0.16, 0.72, muscleActivity),
+                    THREE.MathUtils.lerp(0.50, 0.78, muscleActivity),
+                    THREE.MathUtils.lerp(0.22, 0.38, muscleActivity)
+                );
             }
         }
 

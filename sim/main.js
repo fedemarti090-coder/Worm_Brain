@@ -1,7 +1,17 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
+const { readFile } = require('fs/promises');
 const path = require('path');
 
 let win;
+
+ipcMain.handle('neural-data:load', async () => {
+    const dataPath = path.resolve(__dirname, '..', 'data');
+    const [neuronPositions, synapses] = await Promise.all([
+        readFile(path.join(dataPath, 'neuron-positions.csv'), 'utf8'),
+        readFile(path.join(dataPath, 'sinapsi-list.csv'), 'utf8')
+    ]);
+    return { neuronPositions, synapses };
+});
 
 function createWindow() {
     win = new BrowserWindow({
